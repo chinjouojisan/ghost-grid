@@ -1,0 +1,55 @@
+name: Generate AI predictions
+
+# 当選番号（data.json）が更新されたあと、AI生成予想（ai-generated.json）を自動で作る。
+# 既存のデータ更新ワークフローには触らない。
+#   - schedule: data.json の更新が GITHUB_TOKEN の push だと push トリガーが動かないため、定期実行で拾う
+#   - push: 手で data.json を更新したときにすぐ動く
+#   - workflow_dispatch: Actions 画面から手動実行
+# gen_predictions.py は何度動かしても同じ結果で、変更がなければ commit しない。
+on:
+  schedule:
+    # ロト6=月・木、ロト7=金の抽選後（日本時間 夜〜翌朝）に重点的に確認。UTC表記。
+    - cron: '0 13,22 * * 1,4,5'   # JST 22:00 / 翌07:00（月・木・金）
+    - cron: '0 2 * * 2,5,6'       # JST 11:00（火・金・土）の取りこぼし拾い
+  push:
+    paths:
+      - 'data.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gen-predictions
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Generate ai-generated.json
+        run: python scripts/gen_predictions.py
+
+      - name: Commit and push if changed
+        run: |
+          if git diff --quiet -- ai-generated.json; then
+            echo "変更なし"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ai-generated.json
+          git commit -m "chore: update ai-generated.json"
+          git pull --rebase
+          git push
