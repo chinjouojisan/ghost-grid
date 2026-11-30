@@ -6355,8 +6355,11 @@ function genStore(){ const s = ballLoad(GEN_KEY, {}); return s && typeof s === '
 function genNextNo(game){ return ballStats(game).latest + 1; }
 function genGameStore(game){ const s = genStore(); const g = s[game] || {}; g.items = Array.isArray(g.items) ? g.items : []; g.sel = g.sel || {}; g.init = g.init || {}; g.hidden = g.hidden || {}; return { all:s, g }; }
 // この端末で作った予想＋自動生成の共有ファイル（ai-generated.json）。同じ id は共有側を優先する。
+// 美しさの学習が済んでいる端末（5回以上、または初期学習済み）では、共有ファイルの自動生成は使わず、
+// この端末の重みで選んだ予想を端末内で作る（端末ごとに予想が変わる）。学習前の端末は共有ファイルを表示する。
+function genBeautyOn(){ const b = beautyLoad(); return b.n >= 5 || b.pre > 0; }
 function genAllFor(game){
-  const g = genGameStore(game).g, shared = ((window.GG_GEN_REPO || {})[game] || []).filter(e=>e && e.id && Array.isArray(e.values)).map(e=>Object.assign({}, e, {shared:true, gen:true}));
+  const g = genGameStore(game).g, shared = genBeautyOn() ? [] : ((window.GG_GEN_REPO || {})[game] || []).filter(e=>e && e.id && Array.isArray(e.values)).map(e=>Object.assign({}, e, {shared:true, gen:true}));
   const ids = new Set(shared.map(e=>e.id));
   return shared.concat(g.items.filter(e=>!ids.has(e.id))).filter(e=>!g.hidden[e.id]);
 }
